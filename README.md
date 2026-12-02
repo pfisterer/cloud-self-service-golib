@@ -206,11 +206,11 @@ Three fields for loops that are not about startup: `Attempts` caps the number of
 
 ### `httpx`
 
-HTTP clients for calling other hosts, and one call of a JSON API. `NewClient(timeout)` is a client with a time limit for the whole request, answer included. `WithRetry(c)` makes a client repeat a request that failed on the way out, and `RetryingClient(timeout)` is both: at most three attempts, 1 s and 2 s apart, for a name that did not resolve (any method) and, for GET and HEAD only, for a connection that broke before an answer (reset, EOF, TLS handshake timeout). An answer, whatever its status, is never repeated, and neither is a request whose body cannot be sent again. A client without a transport of its own gets the default one with a 5 s TLS handshake limit, so a stuck handshake leaves room for another attempt. `Retries` counts the repeated requests (`httpx_retries_total` by `reason` dns or connection and `result` recovered or failed, requests sent once are not counted); a service writes it into its `/metrics` with `Retries.WriteTo`, which tells whether the repeating is still needed.
+HTTP clients for calling other hosts, and one call of a JSON API. `NewClient(timeout)` is a client with a time limit for the whole request, answer included, on the default transport. A request that failed is not repeated: `WithRetry`, `RetryingClient` and the metric `httpx_retries_total` were removed in v0.25.0, since after the MTU fix of October 2026 they had not repeated a single request in a month on staging or production, and repeating a request whose connection broke before the answer can run it twice. A caller that must try again does it itself, where it knows whether the request may run twice.
 
 `Do(ctx, client, Request, out)` sends a `Request` (method, URL, header, a body marshalled as JSON) and decodes a 2xx answer into `out`: `nil` reads and drops it, `*string` takes it as text, anything else is JSON; `MaxBody` caps what is read, and `EmptyOK` accepts an empty 2xx answer. It returns the status, 0 without an answer. An answer outside 2xx is a `*StatusError` with the status and the start of the body (`ErrBody`, 2 KiB by default); an error of the client comes back as it is, so the caller names its own service in the message. `BasicAuth(user, password)` is the value of an `Authorization` header for basic authentication.
 
-It came from the AI service, whose clients to the cluster, the registry and the LLM gateway had each grown a loop around short DNS outages and broken connections. No dependencies beyond `retry` and `promtext`.
+It came from the AI service, whose clients to the cluster, the registry and the LLM gateway each had their own JSON call. No dependencies.
 
 ### `day`
 
