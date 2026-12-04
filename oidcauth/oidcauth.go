@@ -72,6 +72,8 @@ type Config struct {
 	KeyFailureWindow time.Duration
 	// MinRefetchInterval is the shortest time between two fetches of the key set. Zero means the default below. go-oidc fetches the key set again for every token whose key it does not know, so without a floor each forged token with an unknown kid — which anybody can send — is a request to the provider. Within the interval the last answer is used again: a token signed with a key that appeared since then is rejected until the interval has passed, which is the price of the floor.
 	MinRefetchInterval time.Duration
+	// ExpiryLeeway accepts a token up to this long after its exp, for a little clock skew between the provider and this host. Zero (the default) is strict: a token is expired the moment its exp has passed.
+	ExpiryLeeway time.Duration
 }
 
 const (
@@ -126,7 +128,8 @@ func New(cfg Config, log *zap.SugaredLogger) (*Verifier, error) {
 		},
 	}
 
-	oidcConfig := &oidc.Config{ClientID: cfg.ClientID}
+	// With a leeway go-oidc's own expiry check (which has none) is skipped and Verify checks exp itself; nbf and iat keep go-oidc's checks.
+	oidcConfig := &oidc.Config{ClientID: cfg.ClientID, SkipExpiryCheck: cfg.ExpiryLeeway > 0}
 
 	if cfg.JWKSURL != "" {
 		ctx := oidc.ClientContext(context.Background(), client)
@@ -195,7 +198,7 @@ func (v *Verifier) Verify(ctx context.Context, rawIDToken string) (*authn.Claims
 		return nil, err
 	}
 
-	if idToken.Expiry.Before(time.Now()) {
+	if idToken.Expiry.Add(max(v.cfg.ExpiryLeeway, 0)).Before(time.Now()) {
 		return nil, fmt.Errorf("oidcauth: token expired at %s", idToken.Expiry.Format(time.RFC3339))
 	}
 

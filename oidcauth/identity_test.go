@@ -252,3 +252,36 @@ func TestVerify_RefetchSpacingConcurrent(t *testing.T) {
 		t.Fatalf("hits = %d, want 1", got)
 	}
 }
+
+// ExpiryLeeway lets a token that expired a moment ago through, for clock skew, and nothing older; without it expiry is strict.
+func TestVerify_ExpiryLeeway(t *testing.T) {
+	ks := newKeyServer(t)
+	key := ks.addKey(t, "k1")
+	who := map[string]any{"email": "alice@example.org", "email_verified": true}
+	tok := func(exp time.Time) string {
+		c := map[string]any{"exp": exp.Unix()}
+		for k, v := range who {
+			c[k] = v
+		}
+		return signed(t, key, "k1", c)
+	}
+	strict := verifierFor(t, ks.url, 0)
+	lenient, err := oidcauth.New(oidcauth.Config{IssuerURL: testIssuer, ClientID: testClientID, JWKSURL: ks.url, ExpiryLeeway: 30 * time.Second}, zap.NewNop().Sugar())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	justExpired := tok(time.Now().Add(-10 * time.Second))
+	if _, err := strict.Verify(ctx, justExpired); err == nil {
+		t.Fatal("without a leeway an expired token must not verify")
+	}
+	if _, err := lenient.Verify(ctx, justExpired); err != nil {
+		t.Fatalf("10 s past exp with a 30 s leeway: %v", err)
+	}
+	if _, err := lenient.Verify(ctx, tok(time.Now().Add(-2*time.Minute))); err == nil {
+		t.Fatal("2 min past exp with a 30 s leeway must not verify")
+	}
+	if _, err := lenient.Verify(ctx, signed(t, key, "k1", map[string]any{"exp": nil, "email": "alice@example.org", "email_verified": true})); err == nil {
+		t.Fatal("a token without exp must not verify")
+	}
+}
