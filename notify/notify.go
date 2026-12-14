@@ -46,6 +46,14 @@ type Event struct {
 	Due    string         `json:"due,omitempty"`
 	Object Object         `json:"object"`
 	Data   map[string]any `json:"data"`
+	// Escalate, when set, notifies further people once if the event is still open AfterHours hours after the service received it (only for ClassAction and ClassDisruption; the service refuses it for ClassInfo).
+	Escalate *Escalation `json:"escalate,omitempty"`
+}
+
+// Escalation is who else hears of an event that stays open, and after how many hours (1 to 8760, a year; 14 days are 336). Who got the event itself and the actor are not notified again.
+type Escalation struct {
+	AfterHours int         `json:"after_hours"`
+	Recipients []Recipient `json:"recipients"`
 }
 
 // Notifier is what a service sends through.

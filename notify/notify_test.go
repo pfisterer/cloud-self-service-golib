@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -43,7 +44,8 @@ func TestClient_SendsTheContract(t *testing.T) {
 		t.Fatal("a client with a URL is enabled")
 	}
 	n.Notify(Event{Type: "allocation.shortened", Key: "allocation-shortened:a_1", Class: ClassAction, Recipients: []Recipient{{User: "a@b.de"}, {Group: "course"}},
-		Actor: "a@b.de", Due: "2027-01-01T00:00:00+01:00", Object: Object{Kind: "project", ID: "p_1", Name: "P", URL: "https://portal/x"}})
+		Actor: "a@b.de", Due: "2027-01-01T00:00:00+01:00", Object: Object{Kind: "project", ID: "p_1", Name: "P", URL: "https://portal/x"},
+		Escalate: &Escalation{AfterHours: 336, Recipients: []Recipient{{Group: "group:budget#managers"}}}})
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		mu.Lock()
@@ -73,6 +75,17 @@ func TestClient_SendsTheContract(t *testing.T) {
 	}
 	if _, ok := ev["data"].(map[string]any); !ok {
 		t.Errorf("data is an object: %v", ev["data"])
+	}
+	if esc, ok := ev["escalate"].(map[string]any); !ok || esc["after_hours"] != 336.0 || esc["recipients"].([]any)[0].(map[string]any)["group"] != "group:budget#managers" {
+		t.Errorf("escalate = %v", ev["escalate"])
+	}
+}
+
+// Without an escalation the field is left out, so a service that does not use it sends what it sent before.
+func TestEvent_WithoutEscalationOmitsTheField(t *testing.T) {
+	b, err := json.Marshal(Event{Type: "x.y", Key: "k", Class: ClassAction})
+	if err != nil || strings.Contains(string(b), "escalate") {
+		t.Errorf("%s %v", b, err)
 	}
 }
 
