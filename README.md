@@ -369,6 +369,10 @@ How a service turns the errors of its operations into the answer of its API. `Er
 
 The Prometheus text exposition format (0.0.4) by hand, for a service's `/metrics`: `Writer` (`Header`, `Sample`), `CounterVec` and `HistogramVec` kept in memory, and `Cache` for a part read from a database or a cluster, rendered again once it is older than its TTL (an error is not kept). Gauges computed per scrape, a few counters and a histogram need neither client_golang's registry nor its dependencies. It came from the AI service; openstack-management-api writes its reconciler's counts and the loop panics with it. No dependencies.
 
+### `notify`
+
+The client for the notification service (pdns-bwcloud/notifications): its contract `POST /v1/events` with a bearer token (`Event`, `Recipient` as a person or a role-provider group, `Object` with a link into the portal, the classes `action`, `disruption`, `info`, `Resolve` to close an open event by its key) and the transport. `New(ctx, source, url, token, log)` returns a `Notifier`: `Notify(Event)` queues and never blocks or fails, so sending never holds up the request that caused an event; a sender in the background posts, tries again after an error or an answer outside 2xx (not after a 4xx other than 408 and 429) with a growing pause, and drops with a warning when 512 events wait. Without a URL it is `Nop`, and `Enabled()` says so: a service may act on the assumption that people were told only when it is true. `source` names the service in every event that does not name one itself. A contract between services, so it qualifies; which events a service sends, to whom and with what data stays in the service.
+
 ## Development
 
 ```
